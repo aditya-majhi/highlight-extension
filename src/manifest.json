@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Highlight Save Extension",
+  "version": "1.0.0",
+  "description": "Save and manage highlighted text from web pages with AI summaries",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "contextMenus"
+  ],
+  "action": {
+    "default_popup": "index.html"
+  },
+  "background": {
+    "service_worker": "src/background.ts",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["src/contentScript.ts"]
+    }
+  ]
+}
