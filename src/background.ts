@@ -2,8 +2,8 @@ import { Highlight, Message } from './types';
 import { GoogleGenAI } from '@google/genai';
 
 // Initialize Gemini API
-const API_KEY = 'AIzaSyDF1B4cvo6Gwuvx1rlNxCExgHEU0YK4nwo';
-const genAI = new GoogleGenAI({ apiKey: "AIzaSyDF1B4cvo6Gwuvx1rlNxCExgHEU0YK4nwo" });
+const API_KEY = process.env.GOOGLE_GENAI_API_KEY || '';
+const genAI = new GoogleGenAI({ apiKey: API_KEY });
 
 // Create context menu on installation
 chrome.runtime.onInstalled.addListener(() => {
@@ -121,6 +121,15 @@ async function deleteHighlight(id: string): Promise<void> {
 
 async function summarizeText(text: string): Promise<string> {
     try {
+        // Input validation
+        if (!text || text.trim().length === 0) {
+            return 'No text provided for summarization.';
+        }
+
+        if (text.length > 5000) {
+            return 'Text is too long. Please provide a shorter text.';
+        }
+
         console.log('Starting summarization for text:', text.substring(0, 100) + '...');
 
         // Generate summary
