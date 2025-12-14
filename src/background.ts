@@ -1,9 +1,12 @@
 import { Highlight, Message } from './types';
 import { GoogleGenAI } from '@google/genai';
+import { CONFIG, validateConfig } from './config';
 
-// Initialize Gemini API
-const API_KEY = 'AIzaSyDF1B4cvo6Gwuvx1rlNxCExgHEU0YK4nwo';
-const genAI = new GoogleGenAI({ apiKey: "AIzaSyDF1B4cvo6Gwuvx1rlNxCExgHEU0YK4nwo" });
+// Validate configuration on startup
+validateConfig();
+
+// Initialize Gemini API securely
+const genAI = new GoogleGenAI({ apiKey: CONFIG.GENAI_API_KEY });
 
 // Create context menu on installation
 chrome.runtime.onInstalled.addListener(() => {
@@ -119,25 +122,72 @@ async function deleteHighlight(id: string): Promise<void> {
     }
 }
 
+/**
+ * Summarize text using Google GenAI with comprehensive input validation and error handling
+ * @param text Input text to summarize
+ * @returns Summarized text or error message
+ */
 async function summarizeText(text: string): Promise<string> {
-    try {
-        console.log('Starting summarization for text:', text.substring(0, 100) + '...');
+    // Input validation
+    if (!text || typeof text !== 'string') {
+        console.warn('Invalid input: Text must be a non-empty string');
+        return 'Invalid input. Please provide a valid text to summarize.';
+    }
 
-        // Generate summary
-        const prompt = `Please provide a brief summary of the following text in 2-3 sentences:\n\n${text}`;
+    // Trim and validate text length
+    const trimmedText = text.trim();
+    const MAX_TEXT_LENGTH = 5000; // Prevent processing extremely long texts
+    const MIN_TEXT_LENGTH = 10;   // Prevent summarizing very short texts
+
+    if (trimmedText.length < MIN_TEXT_LENGTH) {
+        console.warn(`Text too short for summarization: ${trimmedText.length} characters`);
+        return 'Text is too short to summarize. Please provide more context.';
+    }
+
+    if (trimmedText.length > MAX_TEXT_LENGTH) {
+        console.warn(`Text exceeds maximum length: ${trimmedText.length} characters`);
+        return `Text is too long (${trimmedText.length} characters). Please limit to ${MAX_TEXT_LENGTH} characters.`;
+    }
+
+    try {
+        // Sanitize input to prevent potential injection
+        const sanitizedText = trimmedText.replace(/[<>]/g, '');
+        
+        console.log(`Summarizing text (${sanitizedText.length} chars): ${sanitizedText.substring(0, 100)}...`);
+
+        // Generate summary with more specific prompt
+        const prompt = `Provide a concise, clear 2-3 sentence summary of the following text, focusing on key points:\n\n${sanitizedText}`;
+        
         const result = await genAI.models.generateContent({
             model: 'gemini-2.5-flash',
-            contents: prompt
+            contents: [{ role: 'user', parts: [{ text: prompt }] }]
         });
-        const response = result.text || 'No summary generated.';
 
-        console.log('Summary generated successfully:', response);
+        const response = result.text?.trim() || 'No summary could be generated.';
+
+        if (!response) {
+            console.warn('Empty summary generated');
+            return 'Unable to generate a meaningful summary.';
+        }
+
+        console.log('Summary generated successfully');
         return response;
     } catch (error) {
-        console.error('Error summarizing text:', error);
+        // Comprehensive error logging and handling
+        console.error('Detailed error during text summarization:', error);
+        
         if (error instanceof Error) {
-            return `Unable to generate summary: ${error.message}`;
+            // Specific error type handling
+            if (error.name === 'RateLimitError') {
+                return 'Summarization service is currently overloaded. Please try again later.';
+            }
+            if (error.name === 'NetworkError') {
+                return 'Network error. Please check your internet connection.';
+            }
+            return `Summarization failed: ${error.message}`;
         }
-        return 'Unable to generate summary. Please try again.';
+        
+        // Fallback for unexpected error types
+        return 'An unexpected error occurred during summarization. Please try again.';
     }
 }
